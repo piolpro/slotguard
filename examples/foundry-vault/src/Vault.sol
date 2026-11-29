@@ -18,13 +18,14 @@ contract Vault is Initializable, OwnableUpgradeable, UUPSUpgradeable {
 
     IERC20 public asset;
     uint256 public totalShares;
+    uint16 public withdrawFeeBps;
     mapping(address => Position) public positions;
     bool public paused;
 
     uint256[46] private __gap;
 
     event Deposited(address indexed account, uint256 assets, uint256 shares);
-    event Withdrawn(address indexed account, uint256 assets, uint256 shares);
+    event Withdrawn(address indexed account, uint256 assets, uint256 shares, uint256 fee);
 
     error Paused();
 
@@ -52,8 +53,14 @@ contract Vault is Initializable, OwnableUpgradeable, UUPSUpgradeable {
         assets = convertToAssets(shares);
         positions[msg.sender].shares -= uint128(shares);
         totalShares -= shares;
+        uint256 fee = (assets * withdrawFeeBps) / 10_000;
+        assets -= fee;
         asset.safeTransfer(msg.sender, assets);
-        emit Withdrawn(msg.sender, assets, shares);
+        emit Withdrawn(msg.sender, assets, shares, fee);
+    }
+
+    function setWithdrawFee(uint16 bps) external onlyOwner {
+        withdrawFeeBps = bps;
     }
 
     function setPaused(bool paused_) external onlyOwner {
