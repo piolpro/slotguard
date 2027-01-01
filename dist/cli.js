@@ -1881,7 +1881,7 @@ function defaultConfig() {
 }
 function loadConfig(root, explicit) {
   const config = defaultConfig();
-  const file = explicit ? (0, import_node_path.join)(root, explicit) : CONFIG_FILES.map((f) => (0, import_node_path.join)(root, f)).find((f) => (0, import_node_fs.existsSync)(f));
+  const file = explicit ? (0, import_node_path.resolve)(root, explicit) : CONFIG_FILES.map((f) => (0, import_node_path.join)(root, f)).find((f) => (0, import_node_fs.existsSync)(f));
   if (!file) return config;
   if (!(0, import_node_fs.existsSync)(file)) throw new Error(`Config file not found: ${file}`);
   let raw;
@@ -1890,6 +1890,7 @@ function loadConfig(root, explicit) {
   } catch (e) {
     throw new Error(`Could not parse ${file}: ${e.message}`);
   }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error(file + ": expected a JSON object");
   return mergeConfig(config, raw, file);
 }
 function mergeConfig(config, raw, origin = "config") {
@@ -1910,7 +1911,7 @@ function mergeConfig(config, raw, origin = "config") {
   if (raw.scope !== void 0) config.scope = parseScope(raw.scope, origin);
   if (raw.failOn !== void 0) config.failOn = parseFailOn(raw.failOn, origin);
   if (raw.rules !== void 0) {
-    if (typeof raw.rules !== "object" || raw.rules === null) throw new Error(`${origin}: "rules" must be an object`);
+    if (typeof raw.rules !== "object" || raw.rules === null || Array.isArray(raw.rules)) throw new Error(`${origin}: "rules" must be an object`);
     for (const [rule, level] of Object.entries(raw.rules)) {
       if (!RULE_IDS.includes(rule)) throw new Error(`${origin}: unknown rule "${rule}"`);
       if (!["error", "warning", "info", "off"].includes(level)) {
@@ -2316,7 +2317,7 @@ function runShell(command, opts) {
 // src/normalize.ts
 function normalizeStorageLayout(layout) {
   const types = layout.types ?? {};
-  const resolve3 = (id, path) => {
+  const resolve4 = (id, path) => {
     const def = types[id];
     if (!def) return { kind: "value", label: id, bytes: 32 };
     if (path.has(id)) return { kind: "ref", label: def.label };
@@ -2324,9 +2325,9 @@ function normalizeStorageLayout(layout) {
     const bytes = Number(def.numberOfBytes);
     switch (def.encoding) {
       case "mapping":
-        return { kind: "mapping", label: def.label, key: resolve3(def.key, next), value: resolve3(def.value, next) };
+        return { kind: "mapping", label: def.label, key: resolve4(def.key, next), value: resolve4(def.value, next) };
       case "dynamic_array":
-        return { kind: "array", label: def.label, bytes, length: null, base: resolve3(def.base, next) };
+        return { kind: "array", label: def.label, bytes, length: null, base: resolve4(def.base, next) };
       case "bytes":
         return { kind: "bytes", label: def.label };
       default:
@@ -2339,13 +2340,13 @@ function normalizeStorageLayout(layout) {
               label: m.label,
               slot: String(m.slot),
               offset: Number(m.offset),
-              type: resolve3(m.type, next)
+              type: resolve4(m.type, next)
             }))
           };
         }
         if (def.base) {
           const match = /\[(\d+)\]$/.exec(def.label);
-          return { kind: "array", label: def.label, bytes, length: match ? Number(match[1]) : 0, base: resolve3(def.base, next) };
+          return { kind: "array", label: def.label, bytes, length: match ? Number(match[1]) : 0, base: resolve4(def.base, next) };
         }
         return { kind: "value", label: def.label, bytes };
     }
@@ -2354,7 +2355,7 @@ function normalizeStorageLayout(layout) {
     label: item.label,
     slot: String(item.slot),
     offset: Number(item.offset),
-    type: resolve3(item.type, /* @__PURE__ */ new Set())
+    type: resolve4(item.type, /* @__PURE__ */ new Set())
   }));
 }
 function makeContract(source, name, abi, storageLayout, bytecode) {

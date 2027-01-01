@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { RULE_IDS } from "./rules.js";
 import type { RuleId, Severity } from "./types.js";
 
@@ -41,7 +41,7 @@ export function defaultConfig(): Config {
 
 export function loadConfig(root: string, explicit?: string): Config {
   const config = defaultConfig();
-  const file = explicit ? join(root, explicit) : CONFIG_FILES.map((f) => join(root, f)).find((f) => existsSync(f));
+  const file = explicit ? resolve(root, explicit) : CONFIG_FILES.map((f) => join(root, f)).find((f) => existsSync(f));
   if (!file) return config;
   if (!existsSync(file)) throw new Error(`Config file not found: ${file}`);
   let raw: Record<string, unknown>;
@@ -50,6 +50,7 @@ export function loadConfig(root: string, explicit?: string): Config {
   } catch (e) {
     throw new Error(`Could not parse ${file}: ${(e as Error).message}`);
   }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error(file + ": expected a JSON object");
   return mergeConfig(config, raw, file);
 }
 
@@ -71,7 +72,7 @@ export function mergeConfig(config: Config, raw: Record<string, unknown>, origin
   if (raw.scope !== undefined) config.scope = parseScope(raw.scope, origin);
   if (raw.failOn !== undefined) config.failOn = parseFailOn(raw.failOn, origin);
   if (raw.rules !== undefined) {
-    if (typeof raw.rules !== "object" || raw.rules === null) throw new Error(`${origin}: "rules" must be an object`);
+    if (typeof raw.rules !== "object" || raw.rules === null || Array.isArray(raw.rules)) throw new Error(`${origin}: "rules" must be an object`);
     for (const [rule, level] of Object.entries(raw.rules)) {
       if (!RULE_IDS.includes(rule as RuleId)) throw new Error(`${origin}: unknown rule "${rule}"`);
       if (!["error", "warning", "info", "off"].includes(level as string)) {
